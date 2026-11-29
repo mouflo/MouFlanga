@@ -48,6 +48,64 @@ def numero_tome(nom: str):
     return int(m.group(1))
 
 
+_NUMERO_FIN = re.compile(r"(?:^|[\s._-])0*(\d{1,3})$")
+_PLAGE_FIN = re.compile(r"\d\s*[-–]\s*\d+$")
+_DEBUT_CHAPITRE = re.compile(r"^\s*\d{1,4}(?:[.,]\d+)?\s*[-–.]\s")
+
+
+def _numero_final(nom: str):
+    """Numéro isolé en fin de nom (« Nura Le seigneur des Yôkai 01 », « Big order - 06 - (Sakae) [Digital] ») ; None sinon.
+    Les crochets et parenthèses ne comptent pas, ni les séparateurs en fin de nom ; une plage (« 01-10 ») ne compte pas."""
+    texte = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", nom).strip()
+    texte = re.sub(r"[\s._-]+$", "", texte)
+    if _PLAGE_FIN.search(texte):
+        return None
+    m = _NUMERO_FIN.search(texte)
+    return int(m.group(1)) if m else None
+
+
+_HORS_SERIE_NOM = re.compile(r"\bHS\d*\b|hors[\s_.-]*s[ée]rie|artbook|data[\s_.-]*book|omake|one[\s_-]*shot|gaiden|guide|anthologie", re.I)
+
+
+def _nom_de_chapitre(nom: str) -> bool:
+    """Le nom porte un mot de chapitre (« chapitre », « chap », « ch ») ou commence par un numéro de chapitre
+    (« 012 - titre », style Japscan)."""
+    return bool(_CHAP.search(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", nom)) or _DEBUT_CHAPITRE.search(nom))
+
+
+def _base_du_nom(nom: str) -> str:
+    """Nom de l'œuvre sans crochets, sans le numéro final ni la ponctuation : « Ikigami - 01 [FR] » → « ikigami »."""
+    texte = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", nom).strip()
+    texte = re.sub(r"[\s._-]+$", "", texte)
+    texte = _NUMERO_FIN.sub("", texte)
+    return re.sub(r"[\W_]+", "", texte.lower())
+
+
+def modele_tomes_serie(noms) -> bool:
+    """Vrai si les noms de fichiers d'une série sont des tomes numérotés SANS le mot « tome » : aucun nom ne porte de
+    mot ou de numéro de chapitre, et au moins deux finissent par un numéro isolé, TOUS pour la même œuvre (un spin-off
+    ou un hors-série numéroté dans le même dossier empêche la règle : sinon deux « tome 1 » iraient au même endroit).
+    Calculé une fois par série."""
+    noms = list(noms)
+    if any(_nom_de_chapitre(n) for n in noms):
+        return False
+    numerotes = [n for n in noms if _numero_final(n) is not None]
+    if any(_HORS_SERIE_NOM.search(n) for n in numerotes):          # un guide sans numéro ne gêne pas ; un HS numéroté, si
+        return False
+    return len(numerotes) >= 2 and len({_base_du_nom(n) for n in numerotes}) == 1
+
+
+def numero_tome_serie(nom: str, serie_en_tomes: bool):
+    """Numéro de tome d'un fichier : comme `numero_tome`, et sinon son numéro final quand la série suit le modèle
+    `modele_tomes_serie` (un fichier isolé ne suffit pas à deviner). None pour un chapitre."""
+    tome = numero_tome(nom)
+    if tome is not None:
+        return tome
+    if not serie_en_tomes or _nom_de_chapitre(nom) or _HORS_SERIE_NOM.search(nom):
+        return None
+    return _numero_final(nom)
+
+
 def est_lot(f: Path) -> bool:
     return f.suffix.lower() in LOTS
 

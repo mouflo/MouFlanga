@@ -645,6 +645,7 @@ def _entrees_calculees(files):
         if serie not in titres_de:
             titres_de[serie] = ((tomes._charger(serie) or {}).get("titres_tomes") or {}).get("titres") or {}
         return titres_de[serie].get(str(int(t))) if t is not None else None
+    en_tomes = importer.modele_tomes_serie(_title_of(g) for g in files)   # « Nom 01 » sans le mot « tome » : tomes si toute la série suit ce modèle
     for f in files:
         rel = _rel(f)
         st = _stat_index(f)
@@ -658,7 +659,7 @@ def _entrees_calculees(files):
             titre = _title_of(f)
             entree = {"key": rel, "path": rel, "title": titre, "num": _numero_chapitre(titre), "groupe": None,
                       "debut": 0, "nb": None, "size_mb": round(taille / 1048576, 1)}
-            tome = _numero_tome(titre)
+            tome = importer.numero_tome_serie(titre, en_tomes)
             if _hs_du_nom(titre):
                 entree.update(groupe=HORS_SERIE, title=_titre_hors_serie(titre), hs=numeros_hs.get(str(f)))
                 ident = hors_serie.lire(_infos_serie(f.relative_to(MANGA_DIR).parts[0])).get(rel)
@@ -4179,10 +4180,11 @@ def _plan_organiser(name, files):
     if any(c.get("choisi") == name for c in _read_json(CHOIX, [])):               # un nom que tu as déjà validé n'est plus remis en cause
         propose = name                                                             # (les fichiers du torrent gardent leur nom d'origine)
     tomes_fichiers, a_deplacer, chapitres = [], 0, 0
+    en_tomes = importer.modele_tomes_serie(f.stem for f in files)
     for f in files:
         if tomes_cbz.lire_info(f) is not None:
             continue
-        t = _numero_tome(f.stem)
+        t = importer.numero_tome_serie(f.stem, en_tomes)
         if t is not None:
             tomes_fichiers.append(t)
             if f.relative_to(MANGA_DIR / name).parent != Path(tomes_cbz.dossier_tome(t)):   # seul le dossier compte : le nom du fichier peut garder celui du torrent
