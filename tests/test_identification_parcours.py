@@ -15,6 +15,7 @@ import identification as I  # noqa: E402
 import notices  # noqa: E402
 import reseau  # noqa: E402
 import tomes  # noqa: E402
+import editeurs  # noqa: E402
 from faux_internet import FauxInternet, Reponse  # noqa: E402
 
 SERIE = "Akame ga Kill !"
@@ -51,6 +52,8 @@ class ParcoursTest(unittest.TestCase):
         self.patches = [mock.patch.object(tomes, "DOSSIER", Path(self.tmp.name)),
                         mock.patch.object(tomes, "SERIES_EXISTANTES", lambda: [SERIE]),
                         mock.patch.dict(os.environ, {"GOOGLE_BOOKS_API_KEY": "CLE" * 10}),
+                        mock.patch.object(editeurs, "DOSSIER", Path(self.tmp.name) / "editeurs"),   # jamais le vrai index des éditeurs
+                        mock.patch.object(editeurs, "index", lambda *a, **k: {}),                   # aucun éditeur ne connaît ces livres
                         mock.patch.object(I, "CONTEXTE", lambda s: {"tomes": {1, 10, 11}, "edition": "", "edition_differente": False})]
         for p in self.patches:
             p.start()

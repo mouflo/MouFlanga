@@ -83,6 +83,8 @@ def lire_utilisateurs():
 
 def ecrire_utilisateurs(d):
     import json
+    import bac_a_sable
+    bac_a_sable.verifier_ecriture(USERS_FILE)      # essai ou test : jamais le vrai fichier des comptes (incident du 14/11/2026)
     USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = USERS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")

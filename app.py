@@ -9236,6 +9236,9 @@ def health():
     return jsonify({"status": "ok", "version": APP_VERSION})
 
 
+import bac_a_sable                               # tests et essais : aucun chemin d'un module ne vise plus le vrai data/
+bac_a_sable.isoler(DATA_DIR)
+
 if __name__ == "__main__":
     port = int(os.getenv("FLASK_PORT", "5002"))
     print(f"MouFlanga {APP_VERSION} : http://0.0.0.0:{port}", file=sys.stderr)
