@@ -126,7 +126,7 @@ def renommer(ancien, nouveau):
             ecrire(d)
 
 
-_OFFICIEL = re.compile(r"digital|officiel|num[ée]rique|neo[ ._-]?rip[ ._-]?club|nrc[ ._-]?alliance", re.I)      # NRC ALLIANCE = autre nom de Neo Rip Club (13/11/2026)
+_OFFICIEL = re.compile(r"digital|officiel|num[ée]rique|neo[ ._-]?rip[ ._-]?club|(?<![a-z0-9])nrc(?![a-z0-9])", re.I)      # NRC, NRC ALLIANCE = autres noms de Neo Rip Club (13/11 et 01/12/2026)
 
 
 def est_officiel(titre: str) -> bool:
