@@ -260,3 +260,41 @@ class AjoutQuiAboutitPas(Bloques):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TorrentDejaDansQbit(unittest.TestCase):
+    """qBittorrent refuse un lien dont le contenu est déjà chez lui (même torrent sous un autre nom : Gachiakuta « -NRC » = ebdz, 01/12/2026)."""
+
+    class Journal:
+        def __init__(self, messages):
+            self.url, self.messages = "http://qbit", messages
+            outer = self
+
+            class S:
+                def get(self, url, params=None, timeout=None):
+                    class R:
+                        def json(self_inner):
+                            return [{"message": m, "timestamp": 0} for m in outer.messages]
+                    return R()
+            self.s = S()
+
+    def test_doublon_reconnu_par_l_empreinte_du_lien(self):
+        lien = "http://prowlarr/1/download?apikey=SECRET&file=Gachiakuta.T08.Kei.URANA.FRENCH.%5BCBZ%5D-NRC"
+        q = self.Journal([f'Téléchargement du torrent ... Source : "{lien}"',
+                          f"Détection d'une tentative d'ajouter un torrent en double. Source : {lien} Torrent existant : "
+                          "Gachiakuta.T08.FRENCH.CBZ.eBook-ebdz.cbz. Résultat : fusion de trackers désactivé"])
+        self.assertEqual(torrents.doublon_dans_journal(q, torrents.empreinte_lien(lien)), "Gachiakuta.T08.FRENCH.CBZ.eBook-ebdz.cbz")
+        self.assertIsNone(torrents.doublon_dans_journal(q, torrents.empreinte_lien("http://autre")))
+        self.assertIsNone(torrents.doublon_dans_journal(q, ""))
+
+    def test_pas_de_journal_lisible(self):
+        self.assertIsNone(torrents.doublon_dans_journal(object(), "abc"))
+
+
+class UneVerificationALaFois(unittest.TestCase):
+    def test_seconde_verification_ignoree(self):
+        suivi._EN_VERIF.add("Kaf")
+        try:
+            self.assertEqual(suivi.verifier("Kaf", lambda q: 1 / 0, lambda n: 1 / 0), [])
+        finally:
+            suivi._EN_VERIF.discard("Kaf")

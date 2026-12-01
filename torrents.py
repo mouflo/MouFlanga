@@ -379,13 +379,42 @@ def lancer(lien: str, titre: str, serie: str, remplacer: bool | None = None, pag
     # et peut échouer plus tard (« L'opération a été annulée » : Rave, 13/11). Tant qu'il n'est pas apparu, on le sait (attend_ajout).
     j = {"id": jid, "titre": titre, "serie": serie, "remplacer": remplacer, "etat": "telechargement", "progression": 0, "debut": datetime.now().strftime("%Y-%m-%d %H:%M"),
          "message": "Envoyé à qBittorrent" if apparu else "Envoyé à qBittorrent : en attente du fichier de Prowlarr…",
-         **({} if apparu else {"attend_ajout": True}), **({"manuel": True} if manuel else {}), **({"page": page} if str(page).startswith("https://") and len(page) <= 600 else {})}
+         **({} if apparu else {"attend_ajout": True}), **({"manuel": True} if manuel else {}), "lien_empreinte": empreinte_lien(lien), **({"page": page} if str(page).startswith("https://") and len(page) <= 600 else {})}
     with _verrou:
         d = _lire()
         d.append(j)
         _ecrire(d)
     logger.info("Torrent envoyé à qBittorrent : %s → série « %s »", titre, serie)
     return j
+
+
+def empreinte_lien(lien: str) -> str:
+    """Empreinte du lien de Prowlarr (qui contient sa clé : jamais gardé tel quel) pour le reconnaître dans le journal de qBittorrent."""
+    return hashlib.sha256(str(lien or "").encode()).hexdigest()[:16]
+
+
+_DOUBLON = re.compile(r"(?:en double|duplicate)", re.I)
+_EXISTANT = re.compile(r"(?:Torrent existant|Existing torrent)\s*:\s*(.+?)(?:\.\s*(?:Résultat|Result)\b|$)", re.I)
+
+
+def doublon_dans_journal(q, empreinte: str) -> str | None:
+    """qBittorrent a refusé ce lien parce que le MÊME torrent (même contenu) y est déjà : renvoie le nom du torrent existant
+    (« » s'il n'est pas écrit), None sinon. Lu dans son journal, la ligne étant reconnue par l'empreinte du lien (jamais affiché)."""
+    if not empreinte:
+        return None
+    try:
+        log = q.s.get(q.url + "/api/v2/log/main", params={"normal": "true", "info": "true", "warning": "true", "critical": "true"},
+                      timeout=30).json()
+    except Exception:
+        return None
+    for e in reversed(log[-500:] if isinstance(log, list) else []):
+        m = str(e.get("message") or "")
+        if not _DOUBLON.search(m):
+            continue
+        if any(empreinte_lien(u.rstrip('".,;')) == empreinte for u in re.findall(r"https?://[^\s\"]+", m)):
+            x = _EXISTANT.search(m)
+            return x.group(1).strip() if x else ""
+    return None
 
 
 def liste():
@@ -541,7 +570,7 @@ def adopter(q):
 
 def traiter(q, en_cours, importer_serie, envoyer, manga_dir):
     """Un passage du suivi : progression, ou copie + import + déplacement vers « OK » quand c'est fini."""
-    rates, echecs = [], []
+    rates, echecs, doublons = [], [], []
     if True:
         for j in en_cours:
             if j["etat"] != "telechargement":
@@ -551,6 +580,14 @@ def traiter(q, en_cours, importer_serie, envoyer, manga_dir):
                 if not infos and j.get("attend_ajout"):
                     # jamais apparu dans qBittorrent : il peut encore être en train de chercher le fichier chez Prowlarr, puis il abandonne
                     if _minutes_depuis(j.get("debut")) < ATTENTE_AJOUT_MIN:
+                        continue
+                    existant = doublon_dans_journal(q, j.get("lien_empreinte"))
+                    if existant is not None:
+                        # même contenu qu'un torrent déjà dans qBittorrent : rien de nouveau à télécharger, plus jamais proposé
+                        _maj(j["id"], etat="erreur", doublon=True, attend_ajout=False,
+                             message="Rien à télécharger : qBittorrent a déjà exactement ce contenu"
+                                     + (f" (« {existant[:90]} »)" if existant else "") + ", seul le nom du torrent change. Il ne sera plus proposé.")
+                        doublons.append({**j, "existant": existant})
                         continue
                     _maj(j["id"], etat="erreur", ajout_echoue=True, attend_ajout=False,
                          message="qBittorrent n'a pas pu récupérer le fichier .torrent chez Prowlarr (ajout annulé ou trop lent) : "
@@ -623,6 +660,9 @@ def traiter(q, en_cours, importer_serie, envoyer, manga_dir):
                 logger.warning("Torrent %s : %s", j["titre"], e)
                 _maj(j["id"], etat="erreur", message=str(e)[:200])
                 envoyer(f"⚠️ MouFlanga : import du torrent {j['titre'][:80]} impossible : {e}")
+    if doublons:
+        envoyer(f"ℹ️ MouFlanga : {len(doublons)} torrent(s) déjà présents dans qBittorrent sous un autre nom (même contenu) : rien de nouveau, "
+                "ils ne seront plus proposés.\n" + "\n".join(f"• {j['serie']} : {j['titre'][:70]} = {(j.get('existant') or '?')[:60]}" for j in doublons[:10]))
     if echecs:
         envoyer(f"⚠️ MouFlanga : {len(echecs)} torrent(s) n'ont pas pu être envoyés à qBittorrent (Prowlarr n'a pas livré le fichier ; rien n'a été "
                 "téléchargé). Relance-les depuis la fiche de la série.\n" + "\n".join(f"• {j['serie']} : {j['titre'][:80]}" for j in echecs[:10]))

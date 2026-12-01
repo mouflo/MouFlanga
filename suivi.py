@@ -344,7 +344,26 @@ def _quota_auto(d, n=0) -> int:
     return max(0, AUTO_MAX_JOUR - q["n"])
 
 
+_EN_VERIF: set = set()
+_verrou_verif = threading.Lock()
+
+
 def verifier(nom, chercher, infos_serie, lancer=None, envoyer=None, apres=None):
+    """Une seule vérification à la fois par série : deux en même temps (bouton 🔎 + surveillance) lançaient deux fois les mêmes
+    torrents (Gachiakuta T8 et T9, 01/12/2026). La seconde ne fait rien."""
+    with _verrou_verif:
+        if nom in _EN_VERIF:
+            logger.info("Vérification de %s déjà en cours : la seconde est ignorée", nom)
+            return []
+        _EN_VERIF.add(nom)
+    try:
+        return _verifier(nom, chercher, infos_serie, lancer, envoyer, apres)
+    finally:
+        with _verrou_verif:
+            _EN_VERIF.discard(nom)
+
+
+def _verifier(nom, chercher, infos_serie, lancer=None, envoyer=None, apres=None):
     """Cherche dans Prowlarr pour une série suivie et met ses propositions à jour : un seul torrent par tome, le meilleur.
     Une proposition en attente que le nouveau choix rend inutile (un meilleur torrent pour tous ses tomes) passe en « ignoré ».
     lancer(lien, titre, nom, remplacer, page) : envoie un torrent à qBittorrent. Sert (1) au mode 🤖 Auto de la série : les tomes
