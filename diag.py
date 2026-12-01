@@ -56,7 +56,8 @@ def setup_logging():
     console = logging.StreamHandler()
     console.setFormatter(fmt)
     root.addHandler(console)
-    if "unittest" in sys.modules:          # tests automatiques : jamais dans le vrai journal (faux démarrages, fausses alertes)
+    import reseau
+    if "unittest" in sys.modules or reseau.EN_TEST:   # tests automatiques et essais (MOUFLANGA_TEST=1) : jamais dans le vrai journal (faux démarrages, fausses alertes)
         return
     try:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
