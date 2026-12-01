@@ -387,7 +387,10 @@ def verifier(nom, chercher, infos_serie, lancer=None, envoyer=None, apres=None):
                 except Exception as e:
                     logger.warning("Remplacement automatique (même équipe) de %s : %s", nom, e)
     lances = set()
-    if lancer and x.get("auto"):
+    # 🤖 remplacement tout seul (case « auto_remplacer ») : seulement un tome en scan remplacé par un torrent OFFICIEL, pour une série
+    # qu'un profil NOMME ; l'anglais est déjà refusé en amont, et le garde-fou « autre découpage » de torrents.traiter reste actif.
+    remplacer_auto = bool(x.get("auto_remplacer")) and bool(info.get("profil_precis"))
+    if lancer and (x.get("auto") or remplacer_auto):
         # 🤖 tomes manquants : partent tout seuls (nouvelles propositions et anciennes encore en attente qui restent le meilleur choix)
         with _verrou:
             reste = _quota_auto(lire())
@@ -395,10 +398,16 @@ def verifier(nom, chercher, infos_serie, lancer=None, envoyer=None, apres=None):
             if reste <= 0:
                 logger.info("🤖 %s : plafond de %d torrents automatiques atteint pour aujourd'hui", nom, AUTO_MAX_JOUR)
                 break
-            if c["type"] != "nouveau" or not c.get("lien") or not c.get("sources") or c.get("statut") != "attente":
+            if not c.get("lien") or not c.get("sources") or c.get("statut") != "attente":
+                continue
+            if c["type"] == "nouveau" and x.get("auto"):
+                remplacer = False
+            elif c["type"] == "meilleur" and remplacer_auto and est_officiel(c.get("titre", "")):
+                remplacer = True
+            else:
                 continue
             try:
-                lancer(c["lien"], c["titre"], nom, False, c.get("page", ""))
+                lancer(c["lien"], c["titre"], nom, remplacer, c.get("page", ""))
             except Exception as e:
                 logger.warning("🤖 Téléchargement automatique de %s (%s) : %s", nom, c["titre"], e)
                 break                                    # qBittorrent injoignable : on réessaiera à la prochaine vérification
@@ -453,12 +462,17 @@ def message(nom, nouvelles, lien="") -> str:
     partis = [p for p in nouvelles if p.get("auto")]
     reste = [p for p in nouvelles if not p.get("auto")]
     lignes = []
-    if partis:
-        tomes = sorted({int(t) for p in partis for t in p.get("tomes") or []})
-        lignes.append(f"📥 MouFlanga : {nom} — {plage(tomes) or str(len(partis)) + ' torrent(s)'} téléchargé{'s' if len(tomes) > 1 else ''} tout seul (🤖)")
-        lignes += [f"• « {_sans_point(p['titre'][:90])} »" + (f" ({p['score']} pts)" if p.get("score") else "") for p in partis[:6]]
-        if len(partis) > 6:
-            lignes.append(f"… et {len(partis) - 6} autre(s)")
+    for groupe, verbe in (([p for p in partis if p.get("type") != "meilleur"], "téléchargé{s}"),
+                          ([p for p in partis if p.get("type") == "meilleur"], "remplacé{s} par la version officielle")):
+        if not groupe:
+            continue
+        tomes = sorted({int(t) for p in groupe for t in p.get("tomes") or []})
+        s = "s" if len(tomes) > 1 else ""
+        lignes.append(f"📥 MouFlanga : {nom} — {plage(tomes) or str(len(groupe)) + ' torrent(s)'} {verbe.format(s=s)} tout seul (🤖)"
+                      + (" ; l'ancien va à la corbeille" if verbe.startswith("remplac") else ""))
+        lignes += [f"• « {_sans_point(p['titre'][:90])} »" + (f" ({p['score']} pts)" if p.get("score") else "") for p in groupe[:6]]
+        if len(groupe) > 6:
+            lignes.append(f"… et {len(groupe) - 6} autre(s)")
     if reste:
         lignes.append(f"{'🆕' if reste[0]['type'] == 'nouveau' else '⬆️'} MouFlanga : {nom} — {len(reste)} proposition(s)")
         lignes += [f"• « {_sans_point(p['titre'][:90])} » — {sortes.get(p['type'], '')} {plage(p.get('tomes') or [])}".rstrip() for p in reste[:8]]

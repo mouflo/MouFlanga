@@ -5571,6 +5571,23 @@ def api_suivies():
             threading.Thread(target=_verifier_serie, args=(nom,), daemon=True).start()
         return jsonify({"ok": True, "message": "🤖 Téléchargement automatique activé : les tomes manquants partent tout seuls dès qu'un torrent "
                                                "qui respecte tes préférences est trouvé (un seul par tome, le mieux noté). Vérification lancée."})
+    if action == "auto_remplacer":
+        actif = bool(body.get("actif"))
+        with suivi._verrou:
+            d = suivi.lire(); d["series"][nom]["auto_remplacer"] = actif
+            if actif:
+                d["series"][nom]["surveiller"] = True
+            suivi.ecrire(d)
+        if not actif:
+            return jsonify({"ok": True, "message": "🤖 Remplacement automatique coupé : les meilleures versions restent des propositions."})
+        profil = regles.profil_pour(nom)
+        if not (profil and profil.get("series")):
+            return jsonify({"ok": True, "message": "Enregistré, mais aucune règle ne nomme cette série : rien ne sera remplacé tout seul "
+                                                   "tant que tu n'as pas créé une règle pour elle (page Règles)."})
+        if torrents.configure():
+            threading.Thread(target=_verifier_serie, args=(nom,), daemon=True).start()
+        return jsonify({"ok": True, "message": "🤖 Remplacement automatique activé : un tome en scan sera remplacé tout seul par une version "
+                                               "officielle bien notée par ta règle (l'ancien va à la corbeille). Vérification lancée."})
     if action == "qualite":
         with suivi._verrou:
             d = suivi.lire(); d["series"][nom]["qualite"] = "Digital" if body.get("qualite") == "Digital" else "Indifférente"; suivi.ecrire(d)

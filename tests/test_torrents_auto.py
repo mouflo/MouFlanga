@@ -127,6 +127,27 @@ class Verification(unittest.TestCase):
         self.assertEqual(etat, {"Kaf.T04.FR": "telecharge", "Kaf.T05.FR": "telecharge", "Kaf.T06.FR": "attente"})
         self.assertIn("📥", suivi.message("Kaf", nouv))
 
+    def _remplacement(self, **kw):
+        res = [r("Kaf.T02.FRENCH.CBZ.eBook-NEO.RIP-Club", score=1210), r("Kaf.T05.FR")]
+        return self.verifier(res, source="Scan", profil_precis=True, **kw)
+
+    def test_remplacement_eteint_le_meilleur_reste_une_proposition(self):
+        d = suivi.lire(); d["series"]["Kaf"]["auto"] = True; suivi.ecrire(d)
+        nouv = self._remplacement()
+        self.assertEqual(self.lances, [("Kaf.T05.FR", False)])
+        self.assertIn(("Kaf.T02.FRENCH.CBZ.eBook-NEO.RIP-Club", "meilleur"), [(p["titre"], p["type"]) for p in nouv])
+
+    def test_remplacement_auto_lance_le_meilleur_officiel(self):
+        d = suivi.lire(); d["series"]["Kaf"]["auto_remplacer"] = True; suivi.ecrire(d)
+        nouv = self._remplacement()
+        self.assertEqual(self.lances, [("Kaf.T02.FRENCH.CBZ.eBook-NEO.RIP-Club", True)])      # T05 manquant : case 🤖 manquants éteinte
+        self.assertIn("remplacé par la version officielle", suivi.message("Kaf", nouv))
+
+    def test_remplacement_auto_jamais_sans_regle_qui_nomme_la_serie(self):
+        d = suivi.lire(); d["series"]["Kaf"]["auto_remplacer"] = True; suivi.ecrire(d)
+        self.verifier([r("Kaf.T02.FRENCH.CBZ.eBook-NEO.RIP-Club", score=1210)], source="Scan", profil_precis=False)
+        self.assertEqual(self.lances, [])
+
     def test_plafond_par_jour(self):
         d = suivi.lire(); d["series"]["Kaf"]["auto"] = True
         d["auto_jour"] = {"date": datetime.now().strftime("%Y-%m-%d"), "n": suivi.AUTO_MAX_JOUR - 1}; suivi.ecrire(d)

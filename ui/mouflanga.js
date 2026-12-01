@@ -405,11 +405,13 @@
     var props = ((sv && sv.propositions) || []).filter(function (p) { return p.statut === 'attente'; });
     $('sProps').hidden = !(sv && sv.surveiller);
     $('sAuto').checked = !!(sv && sv.auto);
+    $('sAutoRemp').checked = !!(sv && sv.auto_remplacer);
     var partis = ((sv && sv.propositions) || []).filter(function (p) { return p.auto && p.statut === 'telecharge'; }).slice(-6);
     $('sAutoAide').innerHTML = sv && sv.auto
-      ? 'Un seul torrent par tome, le mieux noté d\'après tes préférences ; jamais de remplacement, jamais d\'anglais.' +
+      ? 'Un seul torrent par tome, le mieux noté d\'après tes préférences ; jamais d\'anglais.' +
         (partis.length ? '<br>📥 Partis tout seuls : ' + partis.map(function (p) { return esc(p.date || '') + ' ' + ((p.tomes || []).length ? 'T' + p.tomes.join(', T') : esc(p.titre.slice(0, 40))); }).join(' · ') : '')
       : 'Éteint : les torrents trouvés restent des propositions à valider.';
+    if (sv && sv.auto_remplacer) $('sAutoAide').innerHTML += '<br>🔁 Remplacement : un tome en scan est remplacé tout seul par une version officielle bien notée par la règle de la série (l\'ancien va à la corbeille ; une autre édition au découpage différent attend ton accord).';
     $('sPropsListe').innerHTML = props.length ? props.map(function (p) {
       var url = '/telecharger?torrent=' + encodeURIComponent(p.titre) + '&serie=' + encodeURIComponent(s.id) + '&proposition=' + p.id + (p.type === 'meilleur' || p.type === 'equipe' ? '&remplacer=1' : '');
       var tracker = window.MouPageTracker, lu = tracker ? tracker.ligne(p.lu) : '';
@@ -2367,6 +2369,12 @@
       if (actif && !await MouConfirm('🤖 Les tomes manquants de « ' + current.id + ' » partiront tout seuls dès qu\'un torrent qui respecte tes préférences est trouvé (un seul par tome, le mieux noté, au plus 40 torrents par jour pour toute la bibliothèque). Activer ?')) { $('sAuto').checked = false; return; }
       var r = await post('/api/suivies', {action: 'auto', nom: current.id, actif: actif});
       note('sMsg', r.message || r.error, r.ok ? 'ok' : 'err'); if (r.ok) await openSeries(current.id, false); else $('sAuto').checked = !actif;
+    });
+    $('sAutoRemp').addEventListener('change', async function () {
+      var actif = $('sAutoRemp').checked;
+      if (actif && !await MouConfirm('🤖 Les tomes en scan de « ' + current.id + ' » seront remplacés tout seuls par une version officielle quand la règle de la série la juge meilleure. L\'ancien tome va à la corbeille. Seulement si une règle nomme cette série. Activer ?')) { $('sAutoRemp').checked = false; return; }
+      var r = await post('/api/suivies', {action: 'auto_remplacer', nom: current.id, actif: actif});
+      note('sMsg', r.message || r.error, r.ok ? 'ok' : 'err'); if (r.ok) await openSeries(current.id, false); else $('sAutoRemp').checked = !actif;
     });
     $('sVerifier').addEventListener('click', async function () {
       $('sVerifier').disabled = true; note('sMsg', 'Recherche dans Prowlarr… (jusqu\'à une minute)', 'warn');
