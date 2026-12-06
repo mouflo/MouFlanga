@@ -244,6 +244,17 @@ class BibliothequeTest(unittest.TestCase):
         self.assertTrue(self.client.post("/api/progress", json={"series": "Serie", "path": "#4", "page": 1}).json["ok"])
         self.assertEqual(self.client.post("/api/progress", json={"series": "Serie", "path": "#x"}).status_code, 400)
 
+    def test_marquer_tout_un_tome_lu_puis_non_lu(self):
+        """Coche « tout le tome » : plusieurs chapitres d'un coup (paths), les autres tomes ne bougent pas."""
+        self.A._ranger_en_tomes("Serie", self.info)
+        r = self.client.post("/api/mark", json={"series": "Serie", "paths": ["#3", "#4"], "read": True})
+        self.assertTrue(r.json["ok"])
+        s = self.client.get("/api/series?id=Serie").json
+        self.assertEqual([c["read"] for c in s["chapters"]], [True, True, True, True, False])
+        self.client.post("/api/mark", json={"series": "Serie", "paths": ["#3", "#4"], "read": False})
+        s = self.client.get("/api/series?id=Serie").json
+        self.assertEqual([c["read"] for c in s["chapters"]], [True, True, False, False, False])
+
     def test_position_gardee_quand_le_tome_est_recomplete(self):
         self.A._ranger_en_tomes("Serie", self.info)
         self.client.post("/api/progress", json={"series": "Serie", "path": "#4", "page": 1})

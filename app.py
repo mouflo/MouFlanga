@@ -3701,7 +3701,12 @@ def api_mark():
         return jsonify({"ok": False, "error": "Série introuvable"}), 404
     value = bool(body.get("read", True))
     valid = {e["key"] for e in _entrees(files)}
-    targets = list(valid) if body.get("all") else [str(body.get("path", ""))]
+    if body.get("all"):
+        targets = list(valid)
+    elif isinstance(body.get("paths"), list):                 # plusieurs chapitres d'un coup (coche d'un tome)
+        targets = [str(x) for x in body["paths"]]
+    else:
+        targets = [str(body.get("path", ""))]
     with _progress_lock:
         data = _read_json(_fichier_progression(), {})
         p = data.setdefault(series, {})

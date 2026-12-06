@@ -350,6 +350,23 @@
     $('sEcouter').textContent = '🎵'; $('sEcouter').classList.remove('joue');
   }
 
+  // Coche « tout le tome lu / non lu » : les clés des chapitres de chaque tome affiché (index = data-tout)
+  var toutsTomes = [];
+  function boutonTout(chapitres) {
+    var fini = chapitres.length > 0 && chapitres.every(function (c) { return c.read; });
+    toutsTomes.push(chapitres.map(function (c) { return c.key; }));
+    return '<span class="tog tout-tome' + (fini ? ' fait' : '') + '" role="button" tabindex="0" data-tout="' + (toutsTomes.length - 1) + '" title="' +
+      (fini ? 'Marquer ce tome non lu' : 'Marquer tout ce tome comme lu') + '">' + (fini ? '↺' : '✔') + '</span>';
+  }
+  async function marquerTome(keys) {
+    if (!keys || !keys.length) return;
+    var tous = current.chapters.filter(function (c) { return keys.indexOf(c.key) >= 0; });
+    var v = !tous.every(function (c) { return c.read; });
+    await post('/api/mark', {series: current.id, paths: keys, read: v});
+    tous.forEach(function (c) { c.read = v; });
+    drawSeries();
+  }
+
   function drawSeries() {
     var s = current, read = s.chapters.filter(function (c) { return c.read; }).length;
     $('sTitle').textContent = s.title; $('sTitle').classList.remove('deplie');
@@ -532,6 +549,7 @@
       } else reste.push(g);
     });
     var vueGrille = cartes.length > 0 && pref('mfVueTomes', 'grille') === 'grille';
+    toutsTomes = [];
     function carteTome(t) {
       var lus = t.chapitres.filter(function (c) { return c.read; }).length, total = t.chapitres.length;
       var cur = t.chapitres.find(function (c) { return c.key === s.current; });
@@ -541,7 +559,7 @@
         '<div class="tc-img"><img loading="lazy" alt="" src="/api/tome/couverture?id=' + encodeURIComponent(s.id) + '&tome=' + t.n + '">' +
         (fini ? '<span class="tc-etat">✔</span>' : cur ? '<span class="tc-etat cours">▶ en cours</span>' : '') +
         '<button type="button" class="tc-info' + (t.chapitres.some(function (c) { return c.titres_ch; }) ? ' vert' : '') + '" data-tinfo="' + t.n + '" title="Infos du tome" aria-label="Infos du tome ' + t.n + '">i</button></div>' +
-        '<div class="tc-nom"><b>Tome ' + t.n + '</b>' + (autresEd.indexOf(t.n) >= 0 ? marqueAutre : '') + '</div>' +
+        '<div class="tc-nom"><b>Tome ' + t.n + '</b>' + (autresEd.indexOf(t.n) >= 0 ? marqueAutre : '') + boutonTout(t.chapitres) + '</div>' +
         (t.titre ? '<div class="tc-titre">' + esc(t.titre) + '</div>' : '') +
         '<div class="bar"><i style="width:' + (fini ? 100 : pct) + '%"></i></div></div>';
     }
@@ -560,6 +578,7 @@
         '<span class="fleche">▸</span><span class="tn">📚 ' + esc(g.nom) + (cur ? ' <small>· en cours</small>' : '') + (/^Tome \d+/.test(g.nom) && autresEd.indexOf(parseInt(g.nom.slice(5), 10)) >= 0 ? marqueAutre : '') +
         (g.titre ? '<small class="tome-nom">« ' + esc(g.titre) + ' »</small>' : '') + '</span>' +
         (/^Tome \d+/.test(g.nom) ? '<span class="tog tinfo' + (g.chapitres.some(function (c) { return c.titres_ch; }) ? ' vert' : '') + '" role="button" data-tinfo="' + parseInt(g.nom.slice(5), 10) + '" title="Infos du tome">ⓘ</span>' : '') +
+        boutonTout(g.chapitres) +
         '<span class="tc">' + g.chapitres.length + ' ch. · ' + (lus === g.chapitres.length ? 'lu ✔' : lus + ' lu' + (lus > 1 ? 's' : '')) + '</span></button>' +
         '<div class="tome-chaps">' + g.chapitres.map(ligne).join('') + '</div></div>';
     }).join('');
@@ -737,6 +756,8 @@
     $('chapters').addEventListener('click', async function (e) {
       var vt = e.target.closest('[data-vue-tomes]');
       if (vt) { setPref('mfVueTomes', vt.dataset.vueTomes); drawSeries(); return; }
+      var tout = e.target.closest('[data-tout]');
+      if (tout) { e.stopPropagation(); e.preventDefault(); await marquerTome(toutsTomes[parseInt(tout.dataset.tout, 10)]); return; }
       var tca = e.target.closest('.tcarte');
       if (tca) { if (!e.target.closest('[data-tinfo]')) readChapter(tca.dataset.path); return; }
       var tt = e.target.closest('[data-tome]');
