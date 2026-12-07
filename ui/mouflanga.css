@@ -613,3 +613,8 @@ body.mou-skin .gerer-liste button:hover, body.mou-skin .gerer-liste a:hover { bo
   #allCmp.cmp-zoom { margin:0; }
   #allCmp.cmp-zoom .cmp { padding:6px 8px; border-radius:10px; }
 }
+
+/* Case « tome lu » (liste et grille des tomes) */
+.tog.tout-tome, body.mou-skin .tog.tout-tome { display:inline-block; width:auto; margin-left:8px; padding:3px 9px; border:1px solid var(--muted, #888); border-radius:6px; background:none; color:var(--text); font-size:.85rem; font-weight:normal; cursor:pointer; white-space:nowrap; vertical-align:middle; }
+.tog.tout-tome.fait, body.mou-skin .tog.tout-tome.fait { border-color:var(--accent, #52b54b); color:var(--accent, #52b54b); }
+.tc-nom .tog.tout-tome { float:right; margin-left:4px; }

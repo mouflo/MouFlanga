@@ -356,7 +356,7 @@
     var fini = chapitres.length > 0 && chapitres.every(function (c) { return c.read; });
     toutsTomes.push(chapitres.map(function (c) { return c.key; }));
     return '<span class="tog tout-tome' + (fini ? ' fait' : '') + '" role="button" tabindex="0" data-tout="' + (toutsTomes.length - 1) + '" title="' +
-      (fini ? 'Marquer ce tome non lu' : 'Marquer tout ce tome comme lu') + '">' + (fini ? '↺' : '✔') + '</span>';
+      (fini ? 'Marquer ce tome non lu' : 'Marquer tout ce tome comme lu') + '">' + (fini ? '☑ Lu' : '☐ Lu') + '</span>';
   }
   async function marquerTome(keys) {
     if (!keys || !keys.length) return;
