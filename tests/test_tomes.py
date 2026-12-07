@@ -244,6 +244,20 @@ class BibliothequeTest(unittest.TestCase):
         self.assertTrue(self.client.post("/api/progress", json={"series": "Serie", "path": "#4", "page": 1}).json["ok"])
         self.assertEqual(self.client.post("/api/progress", json={"series": "Serie", "path": "#x"}).status_code, 400)
 
+    def test_position_enregistree_pour_un_numero_repete_dans_un_autre_tome(self):
+        """20th Century Boys : les chapitres repartent à 1 dans chaque tome, clé « #3@Tome 06 » : la page doit être gardée."""
+        self.A._ranger_en_tomes("Serie", self.info)
+        vraies = self.A._entrees
+        def entrees(files):
+            es = vraies(files)
+            es[-1]["key"] = "#4@Tome 02"
+            return es
+        with mock.patch.object(self.A, "_entrees", entrees):
+            self.assertTrue(self.client.post("/api/progress", json={"series": "Serie", "path": "#4@Tome 02", "page": 15}).json["ok"])
+            self.assertEqual(self.client.post("/api/progress", json={"series": "Serie", "path": "#9@Tome 02"}).status_code, 400)
+            s = self.client.get("/api/series?id=Serie").json
+        self.assertEqual((s["current"], s["page"]), ("#4@Tome 02", 15))
+
     def test_marquer_tout_un_tome_lu_puis_non_lu(self):
         """Coche « tout le tome » : plusieurs chapitres d'un coup (paths), les autres tomes ne bougent pas."""
         self.A._ranger_en_tomes("Serie", self.info)

@@ -3652,7 +3652,14 @@ def api_progress():
     body = request.get_json(silent=True) or {}
     series, rel = str(body.get("series", "")), str(body.get("path", ""))
     # « #12 » : chapitre d'un fichier de tome (la position reste juste quand le tome est recomplété)
-    chapitre_tome = bool(re.fullmatch(r"#\d+(\.\d+)?", rel)) and (MANGA_DIR / series).is_dir() and "/" not in series
+    # « #3@Tome 06 » : même numéro dans plusieurs tomes (numérotation qui repart à 1, `_cles_uniques`) ; refusé avant le 07/12,
+    # la page lue n'était jamais enregistrée et le tome reprenait au début.
+    chapitre_tome = False
+    if rel.startswith("#") and "/" not in series and (MANGA_DIR / series).is_dir():
+        chapitre_tome = bool(re.fullmatch(r"#\d+(\.\d+)?", rel))
+        if not chapitre_tome and "@" in rel:
+            files = _scan().get(series)
+            chapitre_tome = files is not None and rel in {e["key"] for e in _entrees(files)}
     if not series or not (chapitre_tome or _safe_path(rel) is not None):
         return jsonify({"ok": False, "error": "Chapitre inconnu"}), 400
     try:
