@@ -6874,6 +6874,66 @@ def _relire_sommaires_perimes(nom) -> int:
     return len(a_faire)
 
 
+ECART_DECOUPAGE = 1.25          # nombre de pages de l'ancien fichier et du nouveau : au-delà de ce rapport, autre découpage
+
+
+def _sommaires_d_un_ancien_fichier(nom) -> list:
+    """Tomes dont le sommaire a été lu sur un fichier remplacé depuis par un autre découpage (autre édition) : l'ancien fichier
+    est dans la corbeille, mis là le jour de la lecture ou après, et son nombre de pages diffère nettement du fichier actuel.
+    Cas de Rave : tomes 1 à 12 remplacés le 13/11/2026 par l'édition Glénat de 384 pages, avant que le pilote existe, sommaires
+    restés ceux de l'ancienne édition. Un sommaire validé ou saisi à la main n'est jamais proposé (il reste intouchable)."""
+    import edition
+    lus = edition.lire(MANGA_DIR / nom).get("sommaires") or {}
+    racine = MANGA_DIR / CORBEILLE
+    if not lus or not racine.is_dir():
+        return []
+    anciens = {}                                         # tome → [(jour de la corbeille, fichier)]
+    try:
+        jours = [d for d in racine.iterdir() if d.is_dir() and (d / nom).is_dir()]
+    except OSError:
+        return []
+    for d in jours:
+        for f in (d / nom).rglob("*"):
+            if f.suffix.lower() in (".cbz", ".cbr") and f.is_file():
+                t = _numero_tome(f.stem)
+                if t is not None:
+                    anciens.setdefault(float(t), []).append((d.name, f))
+    if not anciens:
+        return []
+    actuels = _fichiers_des_tomes(nom)
+    out = []
+    for tome, chemin in sorted(actuels.items()):
+        lu = lus.get(str(tome)) or {}
+        if not lu.get("date") or chapitres_auto.verrouille(lu) or lu.get("fichier"):
+            continue
+        apres = [f for jour, f in anciens.get(float(tome), []) if jour >= str(lu["date"])]
+        if not apres:
+            continue
+        try:
+            nb = len(archives.pages(chemin))
+            nb_ancien = max(len(archives.pages(f)) for f in apres)
+        except Exception:
+            continue
+        if nb and nb_ancien and max(nb, nb_ancien) / min(nb, nb_ancien) >= ECART_DECOUPAGE:
+            out.append(tome)
+    return out
+
+
+def _signaler_sommaires_d_un_ancien_fichier(nom) -> int:
+    """Met en file du pilote (relecture du sommaire comme pour un tome remplacé) les tomes de _sommaires_d_un_ancien_fichier.
+    Le pilote suit le réglage « dès l'arrivée / la nuit seulement ». Rend le nombre de tomes signalés."""
+    tomes = _sommaires_d_un_ancien_fichier(nom)
+    if not tomes:
+        return 0
+    deja = {e["tome"] for e in pilote.en_file(nom)}
+    nouveaux = [t for t in tomes if pilote._cle(t) not in deja]
+    if nouveaux:
+        pilote.signaler(nom, nouveaux, quoi="chapitres", remplaces=nouveaux)
+        logger.info("Sommaires de « %s » lus sur un ancien fichier (autre édition) : tome(s) %s à relire",
+                    nom, ", ".join(pilote._cle(t) for t in nouveaux))
+    return len(nouveaux)
+
+
 def _boucle_relecture_sommaires():
     """30 minutes après le démarrage, puis toutes les 6 heures : les sommaires lus par un lecteur plus ancien et restés incomplets
     (rien trouvé, pages estimées, chapitres manquants) sont relus avec le lecteur actuel, série par série, quand l'appli n'a rien
@@ -6891,6 +6951,10 @@ def _boucle_relecture_sommaires():
                     continue
                 while _travaux_en_cours() or prechauffage._ETAT.get("en_cours"):
                     time.sleep(60)
+                try:
+                    _signaler_sommaires_d_un_ancien_fichier(nom)
+                except Exception as e:
+                    logger.info("Sommaires lus sur un ancien fichier (« %s ») : %s", nom, e)
                 n = _relire_sommaires_perimes(nom)
                 if n:
                     logger.info("Sommaires de « %s » : %d tome(s) relu(s) par le lecteur version %d", nom, n, __import__("sommaire").VERSION)
@@ -8983,6 +9047,7 @@ def _pilote_chapitres(nom, tome, confirmer, avance, remplace=False):
                             c["estimee"] = True
                     ancien.pop("confirmation", None)
                     ancien["version"] = lu.get("version", sommaire.VERSION)
+                    ancien["date"] = datetime.now().strftime("%Y-%m-%d")   # relu sur le nouveau fichier (sinon redemandé sans fin)
                     infos.setdefault("sommaires", {})[str(tome)] = ancien
                     edition.ecrire(dossier, infos)
                     lu = ancien
