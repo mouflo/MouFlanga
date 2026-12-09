@@ -3001,6 +3001,12 @@ def _suivre_sommaire(infos, chemin, carte):
         tome = _numero_tome(chemin.parent.name)
     if tome is not None:
         edition.suivre_pages(infos, int(tome), carte)
+        lu = (infos.get("sommaires") or {}).get(str(int(tome)))
+        if lu:
+            try:                                         # le sommaire suit ce fichier réécrit (voir _lu_sur_un_autre_fichier)
+                lu["pages_fichier"] = len(archives.pages(chemin))
+            except Exception:
+                pass
 
 
 @_sous_verrou_infos
@@ -6877,44 +6883,102 @@ def _relire_sommaires_perimes(nom) -> int:
 ECART_DECOUPAGE = 1.25          # nombre de pages de l'ancien fichier et du nouveau : au-delà de ce rapport, autre découpage
 
 
-def _sommaires_d_un_ancien_fichier(nom) -> list:
-    """Tomes dont le sommaire a été lu sur un fichier remplacé depuis par un autre découpage (autre édition) : l'ancien fichier
-    est dans la corbeille, mis là le jour de la lecture ou après, et son nombre de pages diffère nettement du fichier actuel.
-    Cas de Rave : tomes 1 à 12 remplacés le 13/11/2026 par l'édition Glénat de 384 pages, avant que le pilote existe, sommaires
-    restés ceux de l'ancienne édition. Un sommaire validé ou saisi à la main n'est jamais proposé (il reste intouchable)."""
+def _jours_de_travaux(infos) -> dict:
+    """{tome (float): jours « AAAA-MM-JJ » où l'appli a réécrit le fichier du tome} d'après le registre des traitements
+    (doubles pages, rognage, allègement…) : ces réécritures recalent déjà le sommaire (_suivre_sommaire)."""
+    out = {}
+    for fichier, rec in ((infos or {}).get("traitements") or {}).items():
+        t = _numero_tome(Path(str(fichier)).stem)
+        if t is None or not isinstance(rec, dict):
+            continue
+        for etape in (rec.get("etapes") or {}).values():
+            if isinstance(etape, dict) and etape.get("date"):
+                out.setdefault(float(t), set()).add(str(etape["date"])[:10])
+    for fichier, rec in ((infos or {}).get("doubles_coupees") or {}).items():
+        t = _numero_tome(Path(str(fichier)).stem)
+        d = str((rec or {}).get("date") or "") if isinstance(rec, dict) else ""
+        if t is not None and len(d) == 10 and d[2] == "/":
+            out.setdefault(float(t), set()).add(f"{d[6:]}-{d[3:5]}-{d[:2]}")
+    return out
+
+
+def _anciens_fichiers(nom) -> dict:
+    """Anciens fichiers des tomes de la série gardés dans la corbeille parce qu'ils ont été REMPLACÉS (pas réécrits par l'appli,
+    voir _jours_de_travaux) : {tome (float): [(jour « AAAA-MM-JJ », chemin)]}."""
     import edition
-    lus = edition.lire(MANGA_DIR / nom).get("sommaires") or {}
     racine = MANGA_DIR / CORBEILLE
-    if not lus or not racine.is_dir():
-        return []
-    anciens = {}                                         # tome → [(jour de la corbeille, fichier)]
+    anciens = {}
+    travaux = _jours_de_travaux(edition.lire(MANGA_DIR / nom))
     try:
-        jours = [d for d in racine.iterdir() if d.is_dir() and (d / nom).is_dir()]
+        jours = [d for d in racine.iterdir() if d.is_dir() and (d / nom).is_dir()] if racine.is_dir() else []
     except OSError:
-        return []
+        return {}
     for d in jours:
         for f in (d / nom).rglob("*"):
             if f.suffix.lower() in (".cbz", ".cbr") and f.is_file():
                 t = _numero_tome(f.stem)
-                if t is not None:
+                if t is not None and d.name not in travaux.get(float(t), ()):
                     anciens.setdefault(float(t), []).append((d.name, f))
-    if not anciens:
+    return anciens
+
+
+def _autre_decoupage(a, b) -> bool:
+    return bool(a and b and max(a, b) / min(a, b) >= ECART_DECOUPAGE)
+
+
+def _lu_sur_un_autre_fichier(lu, chemin, anciens) -> bool:
+    """Vrai si ce sommaire a été lu (ou validé, ou saisi) pour un fichier d'un autre découpage que le fichier actuel `chemin`
+    (autre édition). D'abord le nombre de pages noté à la lecture (`pages_fichier`) ; sinon l'ancien fichier du tome dans la
+    corbeille (`anciens` = liste de (jour, chemin)), mis là après la lecture, ou après la validation pour un sommaire validé
+    (validation sans date = faite sur l'ancien fichier). Un changement d'édition s'applique aussi à un sommaire validé :
+    ses chapitres ne valent pas pour l'autre découpage."""
+    if not lu or lu.get("fichier"):
+        return False
+    try:
+        nb = len(archives.pages(chemin))
+    except Exception:
+        return False
+    if lu.get("pages_fichier"):
+        return _autre_decoupage(nb, int(lu["pages_fichier"]))
+    if chapitres_auto.verrouille(lu):
+        repere = str(lu.get("valide_le") or "")
+    else:
+        repere = str(lu.get("date") or "")
+        if not repere:
+            return False
+    for jour, f in anciens or ():
+        if jour >= repere:
+            try:
+                if _autre_decoupage(nb, len(archives.pages(f))):
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def _pages_du_tome(name, tome) -> dict:
+    """{"pages_fichier": nombre de pages du fichier actuel du tome} à noter dans un sommaire validé ou saisi (il vaut pour ce
+    fichier-là, voir _lu_sur_un_autre_fichier) ; {} si le fichier est illisible."""
+    try:
+        chemin = _fichiers_des_tomes(name).get(tome)
+        return {"pages_fichier": len(archives.pages(chemin))} if chemin else {}
+    except Exception:
+        return {}
+
+
+def _sommaires_d_un_ancien_fichier(nom) -> list:
+    """Tomes dont le sommaire (validé ou non) a été fait pour un fichier remplacé depuis par un autre découpage (autre édition),
+    voir _lu_sur_un_autre_fichier. Cas de Rave : tomes 1 à 12 remplacés le 13/11/2026 par l'édition Glénat de 384 pages,
+    avant que le pilote existe, sommaires restés ceux de l'ancienne édition."""
+    import edition
+    lus = edition.lire(MANGA_DIR / nom).get("sommaires") or {}
+    if not lus:
         return []
-    actuels = _fichiers_des_tomes(nom)
+    anciens = _anciens_fichiers(nom)
     out = []
-    for tome, chemin in sorted(actuels.items()):
+    for tome, chemin in sorted(_fichiers_des_tomes(nom).items()):
         lu = lus.get(str(tome)) or {}
-        if not lu.get("date") or chapitres_auto.verrouille(lu) or lu.get("fichier"):
-            continue
-        apres = [f for jour, f in anciens.get(float(tome), []) if jour >= str(lu["date"])]
-        if not apres:
-            continue
-        try:
-            nb = len(archives.pages(chemin))
-            nb_ancien = max(len(archives.pages(f)) for f in apres)
-        except Exception:
-            continue
-        if nb and nb_ancien and max(nb, nb_ancien) / min(nb, nb_ancien) >= ECART_DECOUPAGE:
+        if (lu.get("pages_fichier") or anciens.get(float(tome))) and _lu_sur_un_autre_fichier(lu, chemin, anciens.get(float(tome))):
             out.append(tome)
     return out
 
@@ -7017,6 +7081,14 @@ def _lire_sommaire(name, tome, e, forcer=False, urgent=True):
         if r.get("isbn") and not (infos.get("isbn") or {}).get(str(tome)):        # ISBN imprimé dans le tome : gardé comme info
             infos.setdefault("isbn", {})[str(tome)] = r["isbn"]
         avant = (infos.get("sommaires") or {}).get(str(tome)) or {}
+        try:
+            r["pages_fichier"] = len(archives.pages(chemin))      # fichier pour lequel ce sommaire vaut (voir _lu_sur_un_autre_fichier)
+        except Exception:
+            pass
+        if avant and _lu_sur_un_autre_fichier(avant, chemin, _anciens_fichiers(name).get(float(tome))):
+            # fait (ou validé) pour l'ancienne édition : il ne vaut plus rien pour ce fichier, la nouvelle lecture le remplace
+            logger.info("Sommaire de « %s » tome %s : fait pour une autre édition, remplacé par la nouvelle lecture", name, tome)
+            avant = {}
         if (avant.get("saisie") or avant.get("manuel") or avant.get("valide_le")) and avant.get("chapitres") and not forcer:
             return                                       # tome validé ou saisi à la main : intouchable sans demande explicite
         if avant.get("source") == "pages d'équipe" and avant.get("chapitres") and not r.get("chapitres"):
@@ -7161,7 +7233,7 @@ def api_tome_chapitres():
         return jsonify({"ok": False, "error": "Aucun chapitre : ajoute au moins une ligne."}), 400
     chapitres.sort(key=lambda c: c["num"])
     nouveau = dict(ancien)
-    nouveau.update(chapitres=chapitres, manuel=True, saisie=True)
+    nouveau.update(chapitres=chapitres, manuel=True, saisie=True, **_pages_du_tome(name, tome))
     nouveau.pop("valide_le", None)                       # enregistré, pas validé : le bouton ✅ Valider verrouille le tome
     infos.setdefault("sommaires", {})[str(tome)] = nouveau
     edition.ecrire(MANGA_DIR / name, infos)
@@ -7220,7 +7292,7 @@ def api_tome_valider():
     lu = (infos.get("sommaires") or {}).get(str(tome))
     if not lu or not lu.get("chapitres"):
         return jsonify({"ok": False, "error": "Pas de chapitres lus pour ce tome : lis le sommaire d'abord."}), 400
-    lu.update(manuel=True, valide_le=time.strftime("%Y-%m-%d"))
+    lu.update(manuel=True, valide_le=time.strftime("%Y-%m-%d"), **_pages_du_tome(name, tome))
     edition.ecrire(MANGA_DIR / name, infos)
     try:
         _apprendre_chiffres(name, tome)
@@ -7366,7 +7438,7 @@ def api_tome_chapitre_page():
     c["image"] = image
     c["verifie"] = True
     c.pop("estimee", None)
-    lu.update(manuel=True, saisie=True)
+    lu.update(manuel=True, saisie=True, **_pages_du_tome(name, tome))
     lu.pop("valide_le", None)
     d, n = _appliquer_decalage_appris(name, infos)
     edition.ecrire(MANGA_DIR / name, infos)
@@ -7398,7 +7470,7 @@ def api_tome_chapitres_decaler():
         if c.get("num") is not None and float(c["num"]) > apres and not c.get("verifie") and c.get("image") is not None:
             c["image"] = max(0, min((nb or 10 ** 6) - 1, c["image"] + delta))
             n += 1
-    lu.update(manuel=True, saisie=True)
+    lu.update(manuel=True, saisie=True, **_pages_du_tome(name, tome))
     lu.pop("valide_le", None)
     edition.ecrire(MANGA_DIR / name, infos)
     return jsonify({"ok": True, "decales": n, "chapitres": _chapitres_pour_lecteur(name, tome, lu)})
@@ -9013,19 +9085,33 @@ def _attendre(en_cours, maxi, pas=2.0) -> bool:
 
 def _pilote_chapitres(nom, tome, confirmer, avance, remplace=False):
     """Chapitres d'un tome, sans personne : sommaire lu, place vérifiée avec les numéros de page imprimés, titres posés.
-    Un tome validé, saisi ou corrigé à la main n'est jamais touché. Renvoie {"fait", "attend"} ou {"reporter"}."""
+    Un tome validé, saisi ou corrigé à la main n'est jamais touché, SAUF si son fichier a été remplacé par une autre édition
+    (autre découpage, voir _lu_sur_un_autre_fichier) : ses chapitres ne valent plus, tout est refait.
+    Renvoie {"fait", "attend"} ou {"reporter"}."""
     import edition
     import sommaire
     import titres_chapitres
     dossier = MANGA_DIR / nom
     lu = (edition.lire(dossier).get("sommaires") or {}).get(str(tome)) or {}
-    if chapitres_auto.verrouille(lu):
-        return None
     e = _tome_complet(nom, tome)
     if e is None:                                        # tome fait de chapitres séparés : il n'y a pas de sommaire à lire
         return None
     chemin = MANGA_DIR / e["path"]
     fait, attend = [], []
+    autre_edition = bool(lu) and _lu_sur_un_autre_fichier(lu, chemin, _anciens_fichiers(nom).get(float(tome)))
+    if chapitres_auto.verrouille(lu):
+        if not autre_edition:
+            return None
+        with _VERROU_SOMMAIRES:                          # validé pour l'ancienne édition : la validation ne vaut plus
+            infos = edition.lire(dossier)
+            actuel = (infos.get("sommaires") or {}).get(str(tome)) or {}
+            for k in ("manuel", "valide_le", "saisie"):
+                actuel.pop(k, None)
+            edition.ecrire(dossier, infos)
+            lu = actuel
+        fait.append("validation de l'ancienne édition retirée")
+    if autre_edition:
+        remplace = True
     # 1. le sommaire
     if sommaire.disponible() and (not lu or remplace or _lecture_perimee(lu, nom, tome)):
         avance("lecture du sommaire")
@@ -9034,7 +9120,7 @@ def _pilote_chapitres(nom, tome, confirmer, avance, remplace=False):
         if not _attendre(lambda: sommaire.etat(nom, tome).get("en_cours"), 900):
             return {"reporter": "lecture du sommaire trop longue"}
         lu = (edition.lire(dossier).get("sommaires") or {}).get(str(tome)) or {}
-        if remplace and ancien.get("chapitres") and not lu.get("chapitres"):
+        if remplace and not autre_edition and ancien.get("chapitres") and not lu.get("chapitres"):
             # le nouveau fichier n'a pas de sommaire lisible : on garde les chapitres de l'ancien, mais leur place est à revoir
             with _VERROU_SOMMAIRES:
                 infos = edition.lire(dossier)
