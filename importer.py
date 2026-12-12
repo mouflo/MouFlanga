@@ -95,6 +95,18 @@ def modele_tomes_serie(noms) -> bool:
     return len(numerotes) >= 2 and len({_base_du_nom(n) for n in numerotes}) == 1
 
 
+PAGES_VOLUME_UNIQUE = 80
+
+
+def volume_unique(noms) -> bool:
+    """Vrai si la série n'a qu'UN fichier (hors-séries mis à part), sans numéro ni mot de chapitre : un volume unique
+    (« Dr Stone - Reboot Byakuya (Boichi) (2021) [Digital].cbz »). Il devient le tome 1 s'il a assez de pages
+    (`PAGES_VOLUME_UNIQUE`, contrôlé par l'appelant) : un chapitre isolé n'en a qu'une vingtaine."""
+    noms = [n for n in noms if not _HORS_SERIE_NOM.search(n)]
+    return (len(noms) == 1 and not _nom_de_chapitre(noms[0]) and numero_tome(noms[0]) is None
+            and _numero_final(noms[0]) is None and not _PLAGE_FIN.search(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", noms[0]).strip()))
+
+
 def numero_tome_serie(nom: str, serie_en_tomes: bool):
     """Numéro de tome d'un fichier : comme `numero_tome`, et sinon son numéro final quand la série suit le modèle
     `modele_tomes_serie` (un fichier isolé ne suffit pas à deviner). None pour un chapitre."""

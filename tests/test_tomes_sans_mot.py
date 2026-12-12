@@ -59,5 +59,19 @@ class TomesSansMotTest(unittest.TestCase):
         self.assertEqual(importer._numero_final("Serie - 06 - (Sakae) [Digital] -"), 6)
 
 
+class VolumeUniqueTest(unittest.TestCase):
+    def test_un_seul_fichier_sans_numero(self):
+        self.assertTrue(importer.volume_unique(["Dr Stone - Reboot Byakuya (Boichi) (2021) [Digital-1920] [Manga FR] (PRiNTER-PapriKa+)"]))
+
+    def test_pas_un_volume_unique(self):
+        self.assertFalse(importer.volume_unique(["Bleach 12"]))
+        self.assertFalse(importer.volume_unique(["One Piece Chapitre 1000"]))
+        self.assertFalse(importer.volume_unique(["Akira", "Akira bis"]))
+        self.assertFalse(importer.volume_unique(["Ikigami 01-10"]))
+
+    def test_hors_serie_ignore(self):
+        self.assertTrue(importer.volume_unique(["Byakuya", "Byakuya artbook"]))
+
+
 if __name__ == "__main__":
     unittest.main()

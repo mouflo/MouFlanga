@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 12/12/2026 (soir)
+- Une série faite d'un seul fichier sans numéro (volume unique, ex. « Dr Stone - Reboot Byakuya ») est comptée comme le tome 1 et non plus comme un chapitre, si le fichier a au moins 80 pages ; le rangement propose de le mettre dans « Tome 01 ».
+
 ## 12/12/2026
 - Couvertures : une collection Glénat se reconnaît par le nom de la série quand aucun ISBN utile n'est connu (Docteur Slump en Perfect Edition : les ISBN de Wikipédia étaient ceux de l'ancienne édition en 18 tomes, épuisée). Prise seulement sans doute possible (une seule collection à ce nom, ou une seule avec le même nombre de tomes ; jamais une autre série).
 - Les séries jamais cherchées chez leur éditeur le sont maintenant tout seules (10 min après le démarrage puis chaque jour) : Claymore, Eyeshield 21, Reborn et Tokyo Revengers n'avaient jamais été cherchées.

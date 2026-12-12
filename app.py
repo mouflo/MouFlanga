@@ -564,6 +564,16 @@ def _compte(entrees):
 _MEMO_FICHIERS = {}
 
 
+def _assez_de_pages(f):
+    """Un fichier assez long pour être un tome (`importer.PAGES_VOLUME_UNIQUE` pages ou plus) ; illisible = non."""
+    def compter(x):
+        try:
+            return len(archives.pages(x))
+        except Exception:
+            return 0
+    return f.suffix.lower() in (".cbz", ".cbr", ".zip") and _memo_fichier("nb_pages", f, compter) >= importer.PAGES_VOLUME_UNIQUE
+
+
 def _memo_fichier(genre, f, fonction):
     """fonction(f) pour un fichier de tome, gardé tant que sa taille et sa date ne changent pas (ouvrir l'archive sur
     le NAS coûte cher : la liste de la bibliothèque le faisait pour chaque tome à chaque affichage)."""
@@ -646,6 +656,8 @@ def _entrees_calculees(files):
             titres_de[serie] = ((tomes._charger(serie) or {}).get("titres_tomes") or {}).get("titres") or {}
         return titres_de[serie].get(str(int(t))) if t is not None else None
     en_tomes = importer.modele_tomes_serie(_title_of(g) for g in files)   # « Nom 01 » sans le mot « tome » : tomes si toute la série suit ce modèle
+    unique = importer.volume_unique(_title_of(g) for g in files if not _a_importer(g)
+                                    and (g.suffix.lower() != ".cbz" or _memo_fichier("info", g, tomes_cbz.lire_info) is None))
     for f in files:
         rel = _rel(f)
         st = _stat_index(f)
@@ -660,6 +672,8 @@ def _entrees_calculees(files):
             entree = {"key": rel, "path": rel, "title": titre, "num": _numero_chapitre(titre), "groupe": None,
                       "debut": 0, "nb": None, "size_mb": round(taille / 1048576, 1)}
             tome = importer.numero_tome_serie(titre, en_tomes)
+            if tome is None and unique and _assez_de_pages(f):
+                tome = 1                                  # volume unique sans numéro : le tome 1, pas un chapitre
             if _hs_du_nom(titre):
                 entree.update(groupe=HORS_SERIE, title=_titre_hors_serie(titre), hs=numeros_hs.get(str(f)))
                 ident = hors_serie.lire(_infos_serie(f.relative_to(MANGA_DIR).parts[0])).get(rel)
@@ -4201,10 +4215,13 @@ def _plan_organiser(name, files):
         propose = name                                                             # (les fichiers du torrent gardent leur nom d'origine)
     tomes_fichiers, a_deplacer, chapitres = [], 0, 0
     en_tomes = importer.modele_tomes_serie(f.stem for f in files)
+    unique = importer.volume_unique(f.stem for f in files if f not in lots and tomes_cbz.lire_info(f) is None)
     for f in files:
         if tomes_cbz.lire_info(f) is not None:
             continue
         t = importer.numero_tome_serie(f.stem, en_tomes)
+        if t is None and unique and f not in lots and _assez_de_pages(f):
+            t = 1                                            # volume unique sans numéro : rangé dans « Tome 01 »
         if t is not None:
             tomes_fichiers.append(t)
             if f.relative_to(MANGA_DIR / name).parent != Path(tomes_cbz.dossier_tome(t)):   # seul le dossier compte : le nom du fichier peut garder celui du torrent
