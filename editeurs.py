@@ -394,11 +394,76 @@ def collection_isbn(serie: str, edition: str) -> dict:
     return out
 
 
-def _cibles(serie: str, voulus, essayes: dict, forcer: bool, edition: str = "") -> dict:
+_MOTS_EDITION = re.compile(r"^(?:[a-z0-9]+-)*?(?:edition|perfect|deluxe|ultimate|integrale|couleur|color|colour|kanzenban|collector|"
+                           r"nouvelle|originale|star|definitive|anniversaire|double|grand-format)(?:-[a-z0-9]+)*$")
+
+
+def collection_devinee(noms: list, nb_tomes: int = 0) -> dict:
+    """{tome: isbn} d'une collection du catalogue Glénat reconnue par le NOM de la série, quand aucun ISBN n'est connu
+    (« Docteur Slump » → « docteur-slump-perfect-edition-tome-07-<isbn> »). Prise seulement si c'est sans doute possible :
+    une seule collection à ce nom (édition standard ou nom d'édition : Perfect, Deluxe…, jamais une autre série comme
+    « dragon-ball-super »), ou une seule qui a exactement le nombre de tomes de la bibliothèque. Sinon : rien."""
+    try:
+        catalogue = index("glenat", "https://www.glenat.com/products.xml")
+    except reseau.Panne:
+        return {}
+    for nom in noms:
+        base = _slug(nom)
+        if len(base) < 3:
+            continue
+        motif = re.compile(r"/glenat-manga/" + re.escape(base) + r"(?:-([a-z0-9-]+?))?-tome-0*(\d+)-(\d{13})/?$")
+        groupes = {}
+        for isbn, url in catalogue.items():
+            m = motif.search(url or "")
+            if not m or m.group(3) != isbn:
+                continue
+            suite = m.group(1) or ""
+            if suite and not _MOTS_EDITION.match(suite):
+                continue
+            groupes.setdefault(suite, {})[int(m.group(2))] = isbn
+        if not groupes:
+            continue
+        if len(groupes) == 1:
+            choix = next(iter(groupes.values()))
+            if not nb_tomes or max(choix) >= nb_tomes:
+                return dict(choix)
+            return {}
+        exacts = [g for g in groupes.values() if nb_tomes and max(g) == nb_tomes]
+        return dict(exacts[0]) if len(exacts) == 1 else {}
+    return {}
+
+
+def _isbn_a_remplacer(obs: dict) -> bool:
+    import notices
+    connus = [i for i in (notices.isbn_du_tome(par)[0] for par in obs.values()) if i]
+    if not connus:
+        return True
+    if not all(editeur_de(i) == "glenat" for i in connus):
+        return False
+    try:
+        catalogue = index("glenat", "https://www.glenat.com/products.xml")
+    except reseau.Panne:
+        return False
+    return bool(catalogue) and not any(i in catalogue for i in connus)
+
+
+def _cibles(serie: str, voulus, essayes: dict, forcer: bool, edition: str = "", noms=(), nb_tomes: int = 0,
+            etat: dict | None = None) -> dict:
     import notices
     obs = notices.observations(serie)
     # Une édition particulière (Perfect…) : ses ISBN viennent de SON catalogue, jamais de ceux de l'édition standard.
     collection = collection_isbn(serie, edition) if edition else {}
+    # Aucun ISBN connu, ou seulement des ISBN Glénat absents de son catalogue (ancienne édition épuisée, comme les 18 tomes de
+    # Docteur Slump quand on a la Perfect en 15) : on reconnaît peut-être la collection au catalogue Glénat par son nom.
+    if not edition and _isbn_a_remplacer(obs):
+        collection = collection_devinee([serie, *noms], nb_tomes or (len(voulus) if voulus else 0))
+        if collection:
+            logger.info("Éditeurs de %s : collection Glénat reconnue par le nom (%d tomes)", serie, len(collection))
+            edition = "devinee"
+            if etat is not None:
+                if not etat.get("devinee"):
+                    forcer = True            # les essais d'avant portaient sur les ISBN de l'ancienne édition
+                etat["devinee"] = True
     out = {}
     for t in sorted({int(x) for x in voulus} if voulus else {int(x) for x in obs} | set(collection)):
         par = obs.get(str(t)) or {}
@@ -414,14 +479,15 @@ def _cibles(serie: str, voulus, essayes: dict, forcer: bool, edition: str = "") 
     return out
 
 
-def chercher_serie(serie: str, noms: list, voulus=None, forcer: bool = False, edition: str = "") -> tuple:
+def chercher_serie(serie: str, noms: list, voulus=None, forcer: bool = False, edition: str = "", nb_tomes: int = 0) -> tuple:
     """Cherche chez leur éditeur les tomes de la série dont l'ISBN est connu, et garde ce qui est trouvé (source « editeur » des notices).
     Rend (nombre de tomes trouvés, nombre cherchés, [pannes]). Un tome cherché sans succès n'est pas redemandé avant un mois."""
     import notices
     import tomes
     avant = ((tomes._charger(serie) or {}).get("recherches") or {}).get("editeurs") or {}
     essayes = {int(t): ts for t, ts in (avant.get("essayes") or {}).items()}
-    cibles = _cibles(serie, voulus, essayes, forcer, edition)
+    etat = {"devinee": bool(avant.get("devinee"))}
+    cibles = _cibles(serie, voulus, essayes, forcer, edition, noms, nb_tomes, etat)
     if not cibles:
         return 0, 0, []
     trouves, cherches, pannes = chercher(noms, cibles)
@@ -430,7 +496,8 @@ def chercher_serie(serie: str, noms: list, voulus=None, forcer: bool = False, ed
         essayes[t] = time.time()
 
     def noter(brut):
-        brut.setdefault("recherches", {})["editeurs"] = {"date": time.time(), "essayes": {str(t): ts for t, ts in essayes.items()}}
+        brut.setdefault("recherches", {})["editeurs"] = {"date": time.time(), "essayes": {str(t): ts for t, ts in essayes.items()},
+                                                         **({"devinee": True} if etat.get("devinee") else {})}
     tomes.modifier(serie, noter)
     return len(trouves), len(cherches), pannes
 

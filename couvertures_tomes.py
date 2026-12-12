@@ -291,14 +291,14 @@ def recherche_en_cours(serie: str) -> bool:
     return bool(t and t.is_alive())
 
 
-def chercher_editeurs_en_fond(serie: str, titres: list[str], forcer: bool = False) -> bool:
+def chercher_editeurs_en_fond(serie: str, titres: list[str], forcer: bool = False, nb_tomes: int = 0) -> bool:
     """Lance (sans attendre) la recherche des couvertures de tous les tomes chez leurs éditeurs. Faux si elle tourne déjà."""
     if recherche_en_cours(serie):
         return False
 
     def travail():
         try:
-            editeurs.chercher_serie(serie, [t for t in titres if t], forcer=forcer)
+            editeurs.chercher_serie(serie, [t for t in titres if t], forcer=forcer, nb_tomes=nb_tomes)
         except Exception as e:
             logger.warning("Couvertures des éditeurs de %s : %s: %s", serie, e.__class__.__name__, e)
     t = threading.Thread(target=travail, daemon=True, name="couvertures-editeurs")

@@ -3248,7 +3248,9 @@ def page_couvertures():
     trouvees = {}
     try:
         # Les éditeurs sont cherchés pour tous les tomes en arrière-plan (la page se rafraîchit seule pendant ce temps)
-        couvertures_tomes.chercher_editeurs_en_fond(name, _titres_serie(name), forcer=request.args.get("chercher") == "1")
+        nb_tomes = sum(1 for d in (MANGA_DIR / name).glob("Tome *") if d.is_dir())
+        couvertures_tomes.chercher_editeurs_en_fond(name, _titres_serie(name), forcer=request.args.get("chercher") == "1",
+                                                    nb_tomes=nb_tomes)
         trouvees = couvertures_tomes.couvertures_en_ligne(name, _titres_serie(name), forcer=request.args.get("chercher") == "1")
     except Exception as e:
         logger.warning("Couvertures en ligne de %s : %s", name, e)
@@ -5851,6 +5853,25 @@ def _boucle_equipes():
         except Exception as e:
             logger.warning("Profils d'équipe : %s", e)
         time.sleep(6 * 3600)
+
+
+def _boucle_editeurs():
+    """Séries jamais cherchées chez leur éditeur (identifiées avant le 16/11, ou dont la collection Glénat se reconnaît au nom) :
+    une passe 10 min après le démarrage puis chaque jour. Un tome cherché n'est pas redemandé avant un mois (editeurs.DUREE_ESSAI)."""
+    import editeurs
+    time.sleep(600)
+    while True:
+        for nom in list(_scan()):
+            if nom == "(Sans série)":
+                continue
+            try:
+                nb = sum(1 for d in (MANGA_DIR / nom).glob("Tome *") if d.is_dir())
+                trouves, cherches, _ = editeurs.chercher_serie(nom, _titres_serie(nom), nb_tomes=nb)
+                if cherches:
+                    logger.info("Éditeurs de %s : %d tome(s) cherché(s), %d trouvé(s)", nom, cherches, trouves)
+            except Exception as e:
+                logger.warning("Éditeurs de %s : %s", nom, e)
+        time.sleep(24 * 3600)
 
 
 def _annoter_possession(resultats, requete, serie=""):
@@ -9413,6 +9434,7 @@ if __name__ == "__main__":
     threading.Thread(target=_boucle_parasites, daemon=True).start()
     threading.Thread(target=_boucle_relecture_sommaires, daemon=True, name="relecture-sommaires").start()
     threading.Thread(target=_boucle_equipes, daemon=True).start()
+    threading.Thread(target=_boucle_editeurs, daemon=True, name="editeurs").start()
     try:
         suivi.recaler_tout()          # séries suivies renommées pour une autre œuvre : fiche de l'ancienne oubliée
     except Exception:
