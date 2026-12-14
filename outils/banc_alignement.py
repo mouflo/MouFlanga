@@ -34,7 +34,7 @@ import archives  # noqa: E402
 import optimiser  # noqa: E402
 
 DOSSIER = RACINE / "data" / "banc-alignement"
-BIBLIOTHEQUE = Path("/mnt/mouflosyno/MouFlanga")
+BIBLIOTHEQUE = Path("/mnt/mouflosyno/MouFluXer/MouFlanga")
 LIMITE_MEMOIRE = 3 * 1024 ** 3          # le banc s'arrête (MemoryError) plutôt que de faire saturer le serveur
 HAUTEUR_MAX = 2400                      # hauteur maximale des images gardées : assez pour les raies de scan, jamais de très gros scans en mémoire
 MAX_DOUBLES, MAX_VOISINES = 90, 300
