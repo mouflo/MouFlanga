@@ -292,7 +292,7 @@ def init_app(app, version=""):
     @app.before_request
     def require_login():
         # /api/externe/ : accès des autres applis, protégé par la clé API (api_externe.py)
-        if request.path in ("/login", "/healthz", "/favicon.ico", "/skin.css") or request.path.startswith(("/icons/", "/ui/", "/api/externe/")):
+        if request.path in ("/login", "/healthz", "/favicon.ico", "/skin.css", "/hors-ligne") or request.path.startswith(("/icons/", "/ui/", "/api/externe/")):
             return None
         if request.path == "/api/occupe" and appel_local():
             return None

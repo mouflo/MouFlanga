@@ -750,6 +750,12 @@ def index():
     return render_template("index.html", version=APP_VERSION, role=auth.role(), moi=auth.utilisateur())
 
 
+@app.route("/hors-ligne")
+def hors_ligne():
+    """Page « Sur ce téléphone » : marche sans réseau (gardée par le service worker), aucune donnée du serveur."""
+    return render_template("hors_ligne.html")
+
+
 @app.route("/lire")
 def reader():
     return render_template("lecteur.html", version=APP_VERSION, role=auth.role())

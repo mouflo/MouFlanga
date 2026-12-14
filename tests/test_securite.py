@@ -8,7 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-PUBLIQUES = {"/login", "/healthz", "/favicon.ico", "/skin.css"}          # + /icons/, /ui/, /api/externe/ (clé API)
+PUBLIQUES = {"/login", "/healthz", "/favicon.ico", "/skin.css",
+             "/hors-ligne"}   # page sans réseau : aucune donnée du serveur ; + /icons/, /ui/, /api/externe/ (clé API)
 
 
 def _adresses(app):

@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 14/12/2026
+- 🐛 **Lecture sans réseau : la page restait blanche (« Pas de réseau »)**. La liste 📱 des tomes gardés n'existait que dans la page d'accueil, qui a besoin du serveur ; et la copie du lecteur gardée sur le téléphone était effacée à chaque mise à jour de l'appli (rangée dans la réserve « mf-appli-v3 », vidée par le nouveau service worker). Maintenant : nouvelle page **📱 Sur ce téléphone** (`/hors-ligne`, ouverte sans connexion, aucune donnée du serveur : la liste vient du téléphone) ; sans réseau, ouvrir MouFlanga (accueil ou n'importe quelle page) l'affiche, un toucher sur un tome ouvre le lecteur ; le lecteur et cette page sont gardés dans la réserve des tomes, qu'une mise à jour n'efface plus, et mis à jour à chaque visite avec réseau ; styles et scripts du lecteur gardés dès l'installation. `templates/hors_ligne.html`, `ui/sw.js` (v5), `tests/test_hors_ligne.py`. Essayé dans Chromium (390 px, réseau coupé) sur des données d'essai.
+
 ## 12/12/2026 (soir)
 - Une série faite d'un seul fichier sans numéro (volume unique, ex. « Dr Stone - Reboot Byakuya ») est comptée comme le tome 1 et non plus comme un chapitre, si le fichier a au moins 80 pages ; le rangement propose de le mettre dans « Tome 01 ».
 

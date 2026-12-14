@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MouFlanga · Sur ce téléphone</title>
+<link rel="icon" type="image/svg+xml" href="/icons/mouflanga.svg">
+<meta name="theme-color" content="#121315">
+<!-- Page qui marche SANS RÉSEAU : gardée sur le téléphone par le service worker (ui/sw.js).
+     Aucune donnée du serveur ici : la liste vient du téléphone (localStorage « mfHorsLigne »). -->
+<style>
+  :root { --fond:#121315; --carte:#1c1e21; --texte:#e8e8e8; --doux:#9a9ea4; --vert:#52b54b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); font-family:"Noto Sans",system-ui,sans-serif; font-size:16px; }
+  header { padding:16px; border-bottom:1px solid #2a2d31; }
+  header h1 { margin:0; font-size:22px; } header h1 span { color:var(--vert); }
+  main { padding:16px; max-width:640px; margin:0 auto; }
+  .etat { background:var(--carte); border-radius:12px; padding:12px 14px; margin-bottom:16px; color:var(--doux); }
+  .etat b { color:var(--texte); }
+  ol { list-style:none; padding:0; margin:0; }
+  li a { display:block; background:var(--carte); border-radius:12px; padding:14px; margin-bottom:10px;
+         color:var(--texte); text-decoration:none; border:1px solid #2a2d31; }
+  li a:active { border-color:var(--vert); }
+  li small { display:block; color:var(--doux); margin-top:4px; }
+  .vide { color:var(--doux); line-height:1.5; }
+  button { width:100%; padding:14px; margin-top:16px; border-radius:12px; border:1px solid var(--vert);
+           background:transparent; color:var(--vert); font-size:16px; }
+</style>
+</head>
+<body>
+<header><h1>Mou<span>Flanga</span> · 📱 Sur ce téléphone</h1></header>
+<main>
+  <div class="etat" id="etat"></div>
+  <ol id="liste"></ol>
+  <button type="button" id="reessayer">🔄 Réessayer d'ouvrir la bibliothèque</button>
+</main>
+<script>
+(function () {
+  function lire(cle, d) { try { return JSON.parse(localStorage.getItem(cle)) || d; } catch (e) { return d; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  var etat = document.getElementById('etat'), liste = lire('mfHorsLigne', []);
+  etat.innerHTML = navigator.onLine
+    ? 'La bibliothèque ne répond pas pour le moment. Les tomes ci-dessous se lisent quand même.'
+    : '<b>Pas de réseau.</b> Les tomes gardés sur ce téléphone se lisent quand même : touche un tome pour l\'ouvrir.';
+  document.getElementById('liste').innerHTML = liste.length ? liste.map(function (x) {
+    return '<li><a href="/lire?s=' + encodeURIComponent(x.serie) + '&c=' + encodeURIComponent(x.cle) + '">' + esc(x.titre) +
+      '<small>' + Math.round((x.octets || 0) / 1048576) + ' Mo · gardé le ' + esc(x.date) + '</small></a></li>';
+  }).join('') : '<p class="vide">Aucun tome gardé sur ce téléphone. Avec du réseau : fenêtre ⓘ d\'un tome → ' +
+    '« ⬇️ Garder sur ce téléphone ».</p>';
+  document.getElementById('reessayer').addEventListener('click', function () { location.href = '/'; });
+})();
+</script>
+</body>
+</html>

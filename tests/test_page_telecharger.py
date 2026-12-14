@@ -58,7 +58,8 @@ class TitreRamenantALAccueilTest(unittest.TestCase):
 
     def test_chaque_page_a_l_en_tete_cliquable_et_le_script_qui_le_construit(self):
         dossier = Path(__file__).resolve().parent.parent / "templates"
-        pages = sorted(p for p in dossier.glob("*.html") if p.name != "lecteur.html")
+        # le lecteur (plein écran) et la page hors ligne (doit marcher sans réseau, sans le kit) n'ont pas l'en-tête
+        pages = sorted(p for p in dossier.glob("*.html") if p.name not in ("lecteur.html", "hors_ligne.html"))
         self.assertGreaterEqual(len(pages), 10)
         for p in pages:
             html = p.read_text(encoding="utf-8")
